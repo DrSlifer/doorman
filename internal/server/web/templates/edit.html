@@ -1,0 +1,71 @@
+{{define "content"}}
+<div class="page-head">
+  <h1>{{if .IsNew}}New announcement{{else}}Edit announcement{{end}}</h1>
+  <a class="btn" href="/">Back</a>
+</div>
+
+{{with .Error}}<p class="error">{{.}}</p>{{end}}
+
+<form method="post" action="{{if .IsNew}}/announcements{{else}}/announcements/{{.A.ID}}{{end}}" class="edit-form">
+  <label class="field">Title
+    <input type="text" name="title" value="{{.A.Title}}" maxlength="200" required>
+  </label>
+
+  <fieldset class="field">
+    <legend>Label</legend>
+    <div class="label-picker">
+    {{$cur := .A.Label}}
+    {{range .Labels}}
+      <label class="label-option">
+        <input type="radio" name="label" value="{{.}}" {{if eq . $cur}}checked{{end}}>
+        <span class="pill label-{{.}}">{{labelText .}}</span>
+      </label>
+    {{end}}
+    </div>
+  </fieldset>
+
+  <div class="field">
+    <div class="editor-head">
+      <span>Message <span class="muted">(Markdown)</span></span>
+      <button type="button" class="btn small" id="insert-image">Insert image</button>
+      <input type="file" id="image-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+    </div>
+    <div class="editor">
+      <textarea name="body" id="body" rows="16" required placeholder="Write your announcement. Paste or drop images straight in.">{{.A.Body}}</textarea>
+      <div class="preview prose" id="preview" aria-live="polite"></div>
+    </div>
+    <p class="hint" id="upload-status">PNG, JPEG, GIF or WebP, up to 10 MB. You can also paste or drag images into the text box.</p>
+  </div>
+
+  <div class="row">
+    <label class="field"><span>Shows from <span class="muted">(optional)</span></span>
+      <input type="datetime-local" name="starts_at" value="{{fmtInput .A.StartsAt}}">
+    </label>
+    <label class="field"><span>Until <span class="muted">(optional)</span></span>
+      <input type="datetime-local" name="ends_at" value="{{fmtInput .A.EndsAt}}">
+    </label>
+  </div>
+
+  <label class="check">
+    <input type="checkbox" name="published" {{if .A.Published}}checked{{end}}>
+    Published <span class="muted">(unchecked keeps it as a draft that nobody sees)</span>
+  </label>
+
+  {{if not .IsNew}}
+  <label class="check">
+    <input type="checkbox" name="reack" {{if .Reack}}checked{{end}}>
+    Require re-acknowledgement <span class="muted">(show this again to people who already clicked OK; leave off for small fixes)</span>
+  </label>
+  {{end}}
+
+  <div class="form-actions">
+    <button class="btn primary" type="submit">{{if .IsNew}}Create{{else}}Save{{end}}</button>
+  </div>
+</form>
+
+{{if not .IsNew}}
+<form method="post" action="/announcements/{{.A.ID}}/delete" class="delete-form" data-confirm="Delete this announcement? Images used only by it are deleted too.">
+  <button class="btn danger" type="submit">Delete announcement</button>
+</form>
+{{end}}
+{{end}}

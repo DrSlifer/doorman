@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{.Settings.Heading}}</title>
+<style>{{.Theme.CSS}}</style>
+<link rel="stylesheet" href="/__doorman/static/gate.css">
+</head>
+<body>
+{{if .Preview}}
+<div class="preview-bar">
+  Preview: this is what a first-time visitor sees right now. <a href="/">Back to admin</a>
+</div>
+{{end}}
+<main class="gate">
+  <header class="gate-header">
+    <svg class="logo" viewBox="0 0 48 48" aria-hidden="true">
+      <rect x="11" y="5" width="26" height="38" rx="3" fill="none" stroke="currentColor" stroke-width="3"/>
+      <path d="M11 43 L27 39 L27 9 L11 5 Z" fill="currentColor" opacity=".9"/>
+      <circle cx="23" cy="25" r="1.8" fill="var(--surface)"/>
+      <line x1="5" y1="43" x2="43" y2="43" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+    </svg>
+    <h1>{{.Settings.Heading}}</h1>
+    {{with .Settings.Subheading}}<p class="sub">{{.}}</p>{{end}}
+  </header>
+
+  {{range .Announcements}}
+  <article class="card card-{{.Label}}">
+    <div class="card-meta">
+      <span class="label label-{{.Label}}">{{.LabelText}}</span>
+      <time>{{.Date}}</time>
+    </div>
+    <h2>{{.Title}}</h2>
+    <div class="prose">{{.HTML}}</div>
+  </article>
+  {{else}}
+  <p class="empty">Nothing is live right now, so visitors go straight through to the app.</p>
+  {{end}}
+
+  {{if .Preview}}
+    {{if .Announcements}}<div class="actions"><button type="button" disabled>{{.Settings.ButtonLabel}}</button></div>{{end}}
+  {{else}}
+  <form class="actions" method="post" action="/__doorman/ack">
+    {{range .Announcements}}<input type="hidden" name="ack" value="{{.ID}}:{{.Revision}}">{{end}}
+    <input type="hidden" name="next" value="{{.Next}}">
+    <button type="submit">{{.Settings.ButtonLabel}}</button>
+  </form>
+  {{end}}
+</main>
+</body>
+</html>

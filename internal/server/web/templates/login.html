@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>doorman admin: log in</title>
+<link rel="stylesheet" href="/__doorman/static/admin.css">
+</head>
+<body class="login-body">
+<main class="login">
+  <svg class="login-logo" viewBox="0 0 48 48" aria-hidden="true"><rect x="11" y="5" width="26" height="38" rx="3" fill="none" stroke="currentColor" stroke-width="3"/><path d="M11 43 L27 39 L27 9 L11 5 Z" fill="currentColor"/><line x1="5" y1="43" x2="43" y2="43" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+  <h1>doorman admin</h1>
+  <form method="post" action="/login" class="stack">
+    {{with .Error}}<p class="error">{{.}}</p>{{end}}
+    <label>Password
+      <input type="password" name="password" autocomplete="current-password" required autofocus>
+    </label>
+    <button class="btn primary" type="submit">Log in</button>
+  </form>
+</main>
+</body>
+</html>

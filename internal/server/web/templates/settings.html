@@ -1,0 +1,43 @@
+{{define "content"}}
+<div class="page-head">
+  <h1>Settings</h1>
+</div>
+
+{{if .Saved}}<p class="flash">Settings saved.</p>{{end}}
+
+<form method="post" action="/settings" class="edit-form">
+  <label class="field">Heading
+    <input type="text" name="heading" value="{{.Settings.Heading}}" maxlength="120" required>
+  </label>
+  <label class="field"><span>Subheading <span class="muted">(optional)</span></span>
+    <input type="text" name="subheading" value="{{.Settings.Subheading}}" maxlength="240">
+  </label>
+  <label class="field">Button label
+    <input type="text" name="button_label" value="{{.Settings.ButtonLabel}}" maxlength="60" required>
+  </label>
+
+  <fieldset class="field">
+    <legend>Theme</legend>
+    <div class="themes">
+    {{$cur := .Settings.Theme}}
+    {{range .Themes}}
+      <label class="theme-option">
+        <input type="radio" name="theme" value="{{.ID}}" {{if eq .ID $cur}}checked{{end}}>
+        <span class="swatch" style="background: {{index .Vars "bg"}}; border-color: {{index .Vars "border"}}">
+          <span class="swatch-card" style="background: {{index .Vars "surface"}}; border-color: {{index .Vars "border"}}">
+            <span class="swatch-line" style="background: {{index .Vars "text"}}"></span>
+            <span class="swatch-line short" style="background: {{index .Vars "muted"}}"></span>
+          </span>
+          <span class="swatch-button" style="background: {{index .Vars "accent"}}"></span>
+        </span>
+        <span class="theme-name">{{.Name}}</span>
+      </label>
+    {{end}}
+    </div>
+  </fieldset>
+
+  <div class="form-actions">
+    <button class="btn primary" type="submit">Save settings</button>
+  </div>
+</form>
+{{end}}

@@ -1,0 +1,44 @@
+{{define "content"}}
+<div class="page-head">
+  <h1>Announcements</h1>
+  <a class="btn primary" href="/announcements/new">New announcement</a>
+</div>
+
+{{with .Flash}}
+<p class="flash">
+  {{if eq . "created"}}Announcement created.{{else if eq . "updated"}}Announcement saved.{{else if eq . "deleted"}}Announcement deleted.{{else if eq . "reset"}}All acknowledgements reset. Everyone sees the live announcements again.{{end}}
+</p>
+{{end}}
+
+{{if .Rows}}
+<table class="list">
+  <thead>
+    <tr><th>Title</th><th>Label</th><th>Status</th><th>Shows from</th><th>Until</th><th class="num">Acknowledged</th></tr>
+  </thead>
+  <tbody>
+  {{range .Rows}}
+    <tr>
+      <td><a href="/announcements/{{.A.ID}}/edit">{{.A.Title}}</a></td>
+      <td><span class="pill label-{{.A.Label}}">{{labelText .A.Label}}</span></td>
+      <td><span class="pill status-{{.Status}}">{{.Status}}</span></td>
+      <td>{{with .A.StartsAt}}{{fmtDate .}}{{else}}<span class="muted">when published</span>{{end}}</td>
+      <td>{{with .A.EndsAt}}{{fmtDate .}}{{else}}<span class="muted">no end</span>{{end}}</td>
+      <td class="num" title="Browsers that acknowledged the current version">{{.Acks}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}
+<div class="empty-state">
+  <p>No announcements yet. Until you publish one, doorman passes every visitor straight through to the app.</p>
+</div>
+{{end}}
+
+<section class="danger-zone">
+  <h2>Reset acknowledgements</h2>
+  <p class="muted">Forget every acknowledgement, so every browser sees all live announcements again on its next visit. Useful while testing.</p>
+  <form method="post" action="/acks/reset" data-confirm="Reset every acknowledgement? All visitors will see the live announcements again.">
+    <button class="btn danger" type="submit">Reset all acknowledgements</button>
+  </form>
+</section>
+{{end}}

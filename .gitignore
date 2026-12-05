@@ -1,0 +1,5 @@
+/config/
+/doorman
+*.db
+*.db-shm
+*.db-wal

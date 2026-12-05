@@ -1,0 +1,120 @@
+# doorman
+
+Doorman sits in front of a self-hosted web app (Seerr, for example) and shows your announcements before users get in. Each user clicks OK once. They don't see the page again until you post something new.
+
+```
+browser ──▶ Traefik ──▶ doorman :8080 ──▶ Seerr
+                              │
+                              └─ unacknowledged announcements? show them first
+```
+
+- Announcements are written in Markdown, with image upload (button, paste or drag-and-drop).
+- Labels: **Info**, **Important**, **Urgent**.
+- Optional start and end dates, and drafts.
+- Editing an announcement can require everyone to acknowledge it again, or not (for typo fixes).
+- Three themes: Midnight, Slate, Paper.
+- The admin UI runs on a separate port that you keep off the internet.
+
+## Quick start
+
+```yaml
+services:
+  doorman:
+    image: ghcr.io/OWNER/doorman:latest
+    container_name: doorman-seerr
+    restart: unless-stopped
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/New_York
+      - UPSTREAM_URL=http://seerr:5055
+      - ADMIN_PASSWORD=changeme
+    ports:
+      - 8080:8080   # gate: point your reverse proxy here instead of Seerr
+      - 8081:8081   # admin: LAN only
+    volumes:
+      - ./config:/config
+```
+
+1. Start it with `docker compose up -d`.
+2. Open `http://<server>:8081` and log in with `ADMIN_PASSWORD`.
+3. Write an announcement.
+4. Change your reverse proxy so the public hostname for Seerr points at doorman's port `8080` instead of Seerr's.
+
+If `ADMIN_PASSWORD` is unset, doorman generates a password on first start and prints it once in the logs (`docker logs doorman-seerr`). It keeps working across restarts. Set `ADMIN_PASSWORD` to replace it.
+
+### Traefik
+
+Move the router from Seerr to doorman and point the service at port `8080`:
+
+```yaml
+services:
+  doorman:
+    # ...as above, but without the 8080 port mapping...
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.requests.rule=Host(`requests.example.com`)
+      - traefik.http.routers.requests.entrypoints=websecure
+      - traefik.http.routers.requests.tls.certresolver=letsencrypt
+      - traefik.http.services.requests.loadbalancer.server.port=8080
+
+  seerr:
+    # remove Seerr's own traefik labels, or set traefik.enable=false
+```
+
+Any reverse proxy works the same way: send the hostname to doorman's port `8080`.
+
+## Configuration
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `UPSTREAM_URL` | required | The app doorman sits in front of, for example `http://seerr:5055`. |
+| `PUID` / `PGID` | `1000` | User and group that own the files in `/config`. |
+| `TZ` | `Etc/UTC` | Timezone for logs and for the start/end dates you enter in admin. |
+| `ADMIN_PASSWORD` | generated | Admin login password. |
+| `BYPASS_PATHS` | empty | Comma-separated paths that are never gated, for example `/login,/setup`. Each entry matches the path and everything under it. |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. `debug` logs every gated page load. |
+| `GATE_PORT` / `ADMIN_PORT` | `8080` / `8081` | Container ports, if you need to change them. |
+
+Everything doorman stores lives in `/config`:
+- `doorman.db` (SQLite): announcements, acknowledgements, settings
+- `uploads/`: images
+
+Back up that folder.
+
+## What gets gated
+
+Only full page loads in a browser: `GET` requests with `Sec-Fetch-Mode: navigate`, or `Accept: text/html` on older browsers. Everything else goes straight to the app, including:
+- API calls
+- images, scripts and other assets
+- websockets
+- mobile apps that use the app's API key
+
+Doorman reserves the path prefix `/__doorman/` for its own files and the OK button.
+
+Behaviour to know about:
+
+- **Acknowledgements are per browser.** A user on a phone and a laptop clicks OK on each. Clearing cookies shows the announcements again. The cookie is `doorman_vid` and lasts 400 days.
+- **Open tabs aren't interrupted.** Seerr is a single-page app, so someone who already has it open sees a new announcement on their next full page load or visit.
+- **The "Acknowledged" count** in admin is the number of browsers that clicked OK on the current version of the announcement.
+- **If the database fails, doorman lets traffic through** rather than locking users out, and logs the error.
+
+## Admin
+
+- **Announcements:** create, edit, delete; see status (draft / scheduled / live / expired) and acknowledgement counts.
+- **Require re-acknowledgement:** a checkbox when editing. Leave it off for small fixes. Turn it on when the change matters, and everyone sees the announcement again.
+- **Preview gate:** shows what a first-time visitor sees right now.
+- **Reset all acknowledgements:** everyone sees every live announcement again. Useful while testing.
+- **Settings:** heading, subheading, button label and theme.
+
+Images: PNG, JPEG, GIF or WebP, up to 10 MB. Doorman checks the file content, not the extension, and rejects SVG. Images are deleted when no announcement uses them any more.
+
+## Development
+
+```sh
+go test ./...
+UPSTREAM_URL=http://localhost:5055 CONFIG_DIR=./config ADMIN_PASSWORD=dev go run ./cmd/doorman
+docker build -t doorman:dev .
+```
+
+See [ROADMAP.md](ROADMAP.md) for planned features.

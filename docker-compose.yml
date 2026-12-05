@@ -1,0 +1,32 @@
+# Example: doorman in front of Seerr.
+# Point your reverse proxy (or DNS) at doorman's port 8080 instead of Seerr.
+services:
+  doorman:
+    image: ghcr.io/OWNER/doorman:latest   # or: build: .
+    container_name: doorman-seerr
+    restart: unless-stopped
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/New_York
+      - UPSTREAM_URL=http://seerr:5055
+      - ADMIN_PASSWORD=changeme       # optional; generated and logged once if unset
+      # - BYPASS_PATHS=/login,/setup  # optional; never gate these paths
+      # - LOG_LEVEL=info              # debug, info, warn, error
+    ports:
+      - 8085:8080   # gate: what users reach (through your reverse proxy)
+      - 8086:8081   # admin: keep this on your LAN, do not expose it publicly
+    volumes:
+      - ./config:/config
+    depends_on:
+      - seerr
+
+  seerr:
+    image: ghcr.io/seerr-team/seerr:latest
+    container_name: seerr
+    restart: unless-stopped
+    environment:
+      - TZ=America/New_York
+    volumes:
+      - ./seerr:/app/config
+    # No ports needed: users reach Seerr through doorman.
