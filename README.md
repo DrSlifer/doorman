@@ -12,6 +12,7 @@ browser ──▶ Traefik ──▶ doorman :8080 ──▶ Seerr
 - Labels: **Info**, **Important**, **Urgent**.
 - Optional start and end dates, and drafts.
 - Editing an announcement can require everyone to acknowledge it again, or not (for typo fixes).
+- Optional per-announcement confirmation: visitors must tick "I've read this" on that announcement before they can continue.
 - Three themes: Midnight, Slate, Paper.
 - The admin UI runs on a separate port that you keep off the internet.
 
@@ -98,14 +99,16 @@ Behaviour to know about:
 - **Open tabs aren't interrupted.** Seerr is a single-page app, so someone who already has it open sees a new announcement on their next full page load or visit.
 - **The "Acknowledged" count** in admin is the number of browsers that clicked OK on the current version of the announcement.
 - **If the database fails, doorman lets traffic through** rather than locking users out, and logs the error.
+- **Requests the browser cancels are logged at `debug`, not as warnings.** Seerr fires many API requests per page and the browser cancels the unfinished ones when the user moves on. Real upstream failures (Seerr down, connection refused, timeouts) are still logged as warnings.
 
 ## Admin
 
 - **Announcements:** create, edit, delete; see status (draft / scheduled / live / expired) and acknowledgement counts.
+- **Require confirmation:** a checkbox on each announcement. The gate shows a checkbox on that card, and the button stays disabled until every such box is ticked. The server enforces this too. Turning it on for an announcement people already acknowledged doesn't show it to them again unless you also tick "Require re-acknowledgement".
 - **Require re-acknowledgement:** a checkbox when editing. Leave it off for small fixes. Turn it on when the change matters, and everyone sees the announcement again.
 - **Preview gate:** shows what a first-time visitor sees right now.
 - **Reset all acknowledgements:** everyone sees every live announcement again. Useful while testing.
-- **Settings:** heading, subheading, button label and theme.
+- **Settings:** heading, subheading, button label, confirmation checkbox label and theme.
 
 Images: PNG, JPEG, GIF or WebP, up to 10 MB. Doorman checks the file content, not the extension, and rejects SVG. Images are deleted when no announcement uses them any more.
 

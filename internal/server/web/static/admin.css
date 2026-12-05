@@ -103,6 +103,7 @@ table.list { width: 100%; border-collapse: collapse; background: var(--surface);
 .label-info { background: #172036; border-color: #3b4a75; color: #a5b4fc; }
 .label-important { background: #2a2112; border-color: #a16207; color: #fcd34d; }
 .label-urgent { background: #2c1418; border-color: #b91c1c; color: #fca5a5; }
+.confirm-pill { background: var(--surface-2); border-color: var(--accent); color: #c7d2fe; }
 .status-live { background: #13291c; border-color: #15803d; color: #86efac; }
 .status-draft { background: var(--surface-2); border-color: var(--border); color: var(--muted); }
 .status-scheduled { background: #172036; border-color: #3b4a75; color: #a5b4fc; }

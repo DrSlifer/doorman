@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"errors"
 	"html/template"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -46,7 +48,7 @@ func (s *Server) GateHandler() http.Handler {
 				s.log.Error("load pending announcements; passing request through", "err", err)
 			} else if len(pending) > 0 {
 				s.log.Debug("gating page load", "path", r.URL.Path, "pending", len(pending))
-				s.renderGate(w, r, pending, r.URL.RequestURI(), false)
+				s.renderGate(w, r, http.StatusOK, pending, r.URL.RequestURI(), gateOptions{})
 				return
 			}
 		}
@@ -95,13 +97,15 @@ func visitorID(r *http.Request) string {
 }
 
 type gateAnnouncement struct {
-	ID        int64
-	Revision  int64
-	Title     string
-	Label     string
-	LabelText string
-	Date      string
-	HTML      template.HTML
+	ID             int64
+	Revision       int64
+	Title          string
+	Label          string
+	LabelText      string
+	Date           string
+	HTML           template.HTML
+	RequireConfirm bool
+	Confirmed      bool // ticked on a previous, rejected submit
 }
 
 type gatePage struct {
@@ -110,15 +114,28 @@ type gatePage struct {
 	Announcements []gateAnnouncement
 	Next          string
 	Preview       bool
+	Error         string
+	NeedsConfirm  bool // at least one announcement has a checkbox
 }
 
-func (s *Server) gateView(ctx context.Context, anns []*store.Announcement, next string, preview bool) (gatePage, error) {
+// gateOptions carry the extra state for re-showing the gate after a submit
+// that skipped a required confirmation.
+type gateOptions struct {
+	preview   bool
+	err       string
+	confirmed map[int64]bool
+}
+
+func (s *Server) gateView(ctx context.Context, anns []*store.Announcement, next string, opt gateOptions) (gatePage, error) {
 	settings, err := s.loadSettings(ctx)
 	if err != nil {
 		return gatePage{}, err
 	}
-	page := gatePage{Settings: settings, Theme: themes[settings.Theme], Next: next, Preview: preview}
+	page := gatePage{Settings: settings, Theme: themes[settings.Theme], Next: next, Preview: opt.preview, Error: opt.err}
 	for _, a := range anns {
+		if a.RequireConfirm {
+			page.NeedsConfirm = true
+		}
 		date := a.CreatedAt
 		if a.StartsAt != nil {
 			date = *a.StartsAt
@@ -131,13 +148,16 @@ func (s *Server) gateView(ctx context.Context, anns []*store.Announcement, next 
 			LabelText: labelText(a.Label),
 			Date:      date.Local().Format("January 2, 2006"),
 			HTML:      renderMarkdown(a.Body),
+
+			RequireConfirm: a.RequireConfirm,
+			Confirmed:      opt.confirmed[a.ID],
 		})
 	}
 	return page, nil
 }
 
-func (s *Server) renderGate(w http.ResponseWriter, r *http.Request, anns []*store.Announcement, next string, preview bool) {
-	page, err := s.gateView(r.Context(), anns, next, preview)
+func (s *Server) renderGate(w http.ResponseWriter, r *http.Request, status int, anns []*store.Announcement, next string, opt gateOptions) {
+	page, err := s.gateView(r.Context(), anns, next, opt)
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -146,7 +166,7 @@ func (s *Server) renderGate(w http.ResponseWriter, r *http.Request, anns []*stor
 		"default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "same-origin")
-	s.render(w, http.StatusOK, "gate.html", page)
+	s.render(w, status, "gate.html", page)
 }
 
 // handleAck records the acknowledgement and sends the visitor on to the page
@@ -170,7 +190,40 @@ func (s *Server) handleAck(w http.ResponseWriter, r *http.Request) {
 		acks = append(acks, store.Ack{AnnouncementID: id, Revision: rev})
 	}
 
+	confirmed := map[int64]bool{}
+	for _, v := range r.PostForm["confirm"] {
+		if id, err := strconv.ParseInt(v, 10, 64); err == nil {
+			confirmed[id] = true
+		}
+	}
 	vid := visitorID(r)
+
+	// Announcements that require confirmation are only acknowledged together
+	// with their ticked checkbox. If any is missing, record nothing and show
+	// the gate again with the boxes the visitor already ticked kept ticked.
+	for _, k := range acks {
+		a, err := s.store.GetAnnouncement(r.Context(), k.AnnouncementID)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if a.RequireConfirm && !confirmed[a.ID] {
+			pending, err := s.store.PendingAnnouncements(r.Context(), vid, s.now())
+			if err != nil {
+				s.serverError(w, err)
+				return
+			}
+			s.renderGate(w, r, http.StatusUnprocessableEntity, pending, safeNext(r.PostForm.Get("next")), gateOptions{
+				err:       "Please confirm each announcement marked below.",
+				confirmed: confirmed,
+			})
+			return
+		}
+	}
+
 	if vid == "" {
 		vid = randomHex(16)
 	}
@@ -241,7 +294,16 @@ func (s *Server) newProxy() *httputil.ReverseProxy {
 			}
 		},
 		FlushInterval: -1, // stream responses (server-sent events, long polls) immediately
+		// The proxy's own messages are mostly about clients disconnecting
+		// mid-response ("read error during body copy"), so keep them at debug.
+		ErrorLog: slog.NewLogLogger(s.log.Handler(), slog.LevelDebug),
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			// The browser gave up on the request (page change, closed tab, an
+			// aborted fetch). Nothing failed and nobody is left to answer.
+			if errors.Is(err, context.Canceled) || r.Context().Err() != nil {
+				s.log.Debug("client cancelled request", "path", r.URL.Path)
+				return
+			}
 			s.log.Warn("upstream request failed", "upstream", up.String(), "path", r.URL.Path, "err", err)
 			if isNavigation(r) {
 				s.render(w, http.StatusBadGateway, "error.html", map[string]any{

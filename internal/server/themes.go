@@ -35,7 +35,6 @@ var themes = map[string]Theme{
 		Name: "Midnight",
 		Vars: map[string]string{
 			"bg":               "#0b0f1a",
-			"bg-glow":          "#1e1b4b",
 			"surface":          "#141a2a",
 			"border":           "#262f47",
 			"text":             "#e5e7eb",
@@ -59,7 +58,6 @@ var themes = map[string]Theme{
 		Name: "Slate",
 		Vars: map[string]string{
 			"bg":               "#1c2026",
-			"bg-glow":          "#262c35",
 			"surface":          "#262b33",
 			"border":           "#363d48",
 			"text":             "#e6e9ed",
@@ -83,7 +81,6 @@ var themes = map[string]Theme{
 		Name: "Paper",
 		Vars: map[string]string{
 			"bg":               "#f4efe6",
-			"bg-glow":          "#ebe2d2",
 			"surface":          "#fffdf8",
 			"border":           "#e2d7c3",
 			"text":             "#2b2620",

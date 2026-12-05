@@ -26,6 +26,8 @@
     {{with .Settings.Subheading}}<p class="sub">{{.}}</p>{{end}}
   </header>
 
+  {{with .Error}}<p class="gate-error" role="alert">{{.}}</p>{{end}}
+
   {{range .Announcements}}
   <article class="card card-{{.Label}}">
     <div class="card-meta">
@@ -34,6 +36,12 @@
     </div>
     <h2>{{.Title}}</h2>
     <div class="prose">{{.HTML}}</div>
+    {{if .RequireConfirm}}
+    <label class="confirm">
+      <input type="checkbox" class="req" name="confirm" value="{{.ID}}" form="doorman-ack" {{if .Confirmed}}checked{{end}}>
+      <span>{{$.Settings.ConfirmLabel}}</span>
+    </label>
+    {{end}}
   </article>
   {{else}}
   <p class="empty">Nothing is live right now, so visitors go straight through to the app.</p>
@@ -42,12 +50,13 @@
   {{if .Preview}}
     {{if .Announcements}}<div class="actions"><button type="button" disabled>{{.Settings.ButtonLabel}}</button></div>{{end}}
   {{else}}
-  <form class="actions" method="post" action="/__doorman/ack">
+  <form class="actions" id="doorman-ack" method="post" action="/__doorman/ack">
     {{range .Announcements}}<input type="hidden" name="ack" value="{{.ID}}:{{.Revision}}">{{end}}
     <input type="hidden" name="next" value="{{.Next}}">
     <button type="submit">{{.Settings.ButtonLabel}}</button>
   </form>
   {{end}}
+  {{if .NeedsConfirm}}<p class="confirm-hint">Tick each box above to continue.</p>{{end}}
 </main>
 </body>
 </html>

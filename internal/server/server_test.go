@@ -6,7 +6,6 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -30,13 +29,18 @@ type fixture struct {
 	admin    http.Handler
 	upstream *httptest.Server
 	lastReq  *http.Request
+	logs     *bytes.Buffer
 }
 
 func newFixture(t *testing.T, bypass ...string) *fixture {
 	t.Helper()
-	f := &fixture{}
+	f := &fixture{logs: &bytes.Buffer{}}
 	f.upstream = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.lastReq = r
+		if r.URL.Path == "/slow" {
+			<-r.Context().Done() // never answers; the client gives up first
+			return
+		}
 		w.Write([]byte("UPSTREAM " + r.URL.Path))
 	}))
 	t.Cleanup(f.upstream.Close)
@@ -54,7 +58,7 @@ func newFixture(t *testing.T, bypass ...string) *fixture {
 		UploadsDir:   filepath.Join(dir, "uploads"),
 		BypassPaths:  bypass,
 		PasswordHash: hash,
-		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger:       slog.New(slog.NewTextHandler(f.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	}, st)
 	if err != nil {
 		t.Fatal(err)
@@ -334,3 +338,82 @@ func TestMarkdownStripsHTML(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+func postAck(f *fixture, form url.Values, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("POST", "/__doorman/ack", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	return serve(f.gate, req)
+}
+
+func TestRequireConfirmation(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	plain := f.publish(t, "New 4K library")
+	strict := &store.Announcement{Title: "Rules changed", Body: "Read this", Label: store.LabelUrgent, Published: true, RequireConfirm: true}
+	if err := f.st.CreateAnnouncement(ctx, strict, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	acks := []string{itoa(plain.ID) + ":1", itoa(strict.ID) + ":1"}
+
+	body := serve(f.gate, navigate("/")).Body.String()
+	if strings.Count(body, `class="req"`) != 1 || !strings.Contains(body, "I&#39;ve read this") {
+		t.Fatalf("expected one confirmation checkbox, got %s", body)
+	}
+
+	// Submitting without ticking the box records nothing and re-shows the gate.
+	w := postAck(f, url.Values{"ack": acks, "next": {"/movie/1"}})
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "Please confirm") {
+		t.Fatalf("unconfirmed submit = %d", w.Code)
+	}
+	if len(w.Result().Cookies()) != 0 {
+		t.Fatalf("unconfirmed submit should not set a cookie")
+	}
+	if !strings.Contains(w.Body.String(), `value="/movie/1"`) {
+		t.Fatalf("re-shown gate lost the original URL")
+	}
+	if counts, _ := f.st.AckCounts(ctx); counts[plain.ID] != 0 || counts[strict.ID] != 0 {
+		t.Fatalf("acks recorded despite missing confirmation: %v", counts)
+	}
+
+	// Ticking it lets the visitor through.
+	w = postAck(f, url.Values{"ack": acks, "confirm": {itoa(strict.ID)}, "next": {"/movie/1"}})
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/movie/1" {
+		t.Fatalf("confirmed submit = %d %q", w.Code, w.Header().Get("Location"))
+	}
+	r := navigate("/")
+	r.AddCookie(w.Result().Cookies()[0])
+	if got := serve(f.gate, r).Body.String(); got != "UPSTREAM /" {
+		t.Fatalf("confirmed visitor still gated: %q", got)
+	}
+}
+
+func TestCancelledRequestIsNotAWarning(t *testing.T) {
+	f := newFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	r := httptest.NewRequest("GET", "/slow", nil).WithContext(ctx)
+	go func() { time.Sleep(50 * time.Millisecond); cancel() }()
+	w := serve(f.gate, r)
+
+	logs := f.logs.String()
+	if strings.Contains(logs, "level=WARN") {
+		t.Fatalf("cancelled request logged as warning:\n%s", logs)
+	}
+	if !strings.Contains(logs, "client cancelled request") {
+		t.Fatalf("expected a debug line for the cancelled request:\n%s", logs)
+	}
+	if w.Code == http.StatusBadGateway {
+		t.Fatalf("cancelled request should not produce a 502")
+	}
+}
+
+func TestUpstreamDownIsAWarning(t *testing.T) {
+	f := newFixture(t)
+	f.upstream.Close()
+	serve(f.gate, httptest.NewRequest("GET", "/api/x", nil))
+	if !strings.Contains(f.logs.String(), "level=WARN") {
+		t.Fatalf("real upstream failure should be a warning:\n%s", f.logs.String())
+	}
+}

@@ -3,7 +3,7 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background: radial-gradient(1200px 600px at 50% -10%, var(--bg-glow), transparent 70%), var(--bg);
+  background: var(--bg);
   color: var(--text);
   font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -111,6 +111,38 @@ button:hover { filter: brightness(1.1); }
 button:active { transform: translateY(1px); }
 button:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
 button:disabled { opacity: .6; cursor: not-allowed; }
+
+/* Require confirmation: a checkbox under the announcement. */
+.confirm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  font-weight: 600;
+  cursor: pointer;
+}
+.confirm input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.confirm:has(input:checked) { border-color: var(--accent); }
+
+/* Until every required box is ticked the button looks and acts disabled.
+   The server also refuses the submit, so this is only the visual part. */
+.confirm-hint { display: none; text-align: center; color: var(--muted); font-size: .9rem; margin: 10px 0 0; }
+main:has(input.req:not(:checked)) .actions button { opacity: .45; pointer-events: none; box-shadow: none; }
+main:has(input.req:not(:checked)) .confirm-hint { display: block; }
+
+.gate-error {
+  background: var(--urgent-bg);
+  border: 1px solid var(--urgent-border);
+  color: var(--urgent-text);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 0 0 16px;
+  text-align: center;
+}
 
 .empty { text-align: center; color: var(--muted); }
 

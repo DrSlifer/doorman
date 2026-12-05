@@ -162,17 +162,19 @@ func (s *Server) serverError(w http.ResponseWriter, err error) {
 
 // Settings are the admin-editable page options.
 type Settings struct {
-	Heading     string
-	Subheading  string
-	ButtonLabel string
-	Theme       string
+	Heading      string
+	Subheading   string
+	ButtonLabel  string
+	ConfirmLabel string
+	Theme        string
 }
 
 var defaultSettings = Settings{
-	Heading:     "Announcements",
-	Subheading:  "Please read before continuing",
-	ButtonLabel: "Got it",
-	Theme:       "midnight",
+	Heading:      "Announcements",
+	Subheading:   "Please read before continuing",
+	ButtonLabel:  "Got it",
+	ConfirmLabel: "I've read this",
+	Theme:        "midnight",
 }
 
 func (s *Server) loadSettings(ctx context.Context) (Settings, error) {
@@ -189,6 +191,7 @@ func (s *Server) loadSettings(ctx context.Context) (Settings, error) {
 	out.Heading = get("heading", defaultSettings.Heading)
 	out.Subheading = get("subheading", defaultSettings.Subheading)
 	out.ButtonLabel = get("button_label", defaultSettings.ButtonLabel)
+	out.ConfirmLabel = get("confirm_label", defaultSettings.ConfirmLabel)
 	out.Theme = get("theme", defaultSettings.Theme)
 	if _, ok := themes[out.Theme]; !ok {
 		out.Theme = defaultSettings.Theme
@@ -198,10 +201,11 @@ func (s *Server) loadSettings(ctx context.Context) (Settings, error) {
 
 func (s *Server) saveSettings(ctx context.Context, v Settings) error {
 	for k, val := range map[string]string{
-		"heading":      v.Heading,
-		"subheading":   v.Subheading,
-		"button_label": v.ButtonLabel,
-		"theme":        v.Theme,
+		"heading":       v.Heading,
+		"subheading":    v.Subheading,
+		"button_label":  v.ButtonLabel,
+		"confirm_label": v.ConfirmLabel,
+		"theme":         v.Theme,
 	} {
 		if err := s.store.SetSetting(ctx, k, val); err != nil {
 			return err

@@ -19,7 +19,7 @@
   {{range .Rows}}
     <tr>
       <td><a href="/announcements/{{.A.ID}}/edit">{{.A.Title}}</a></td>
-      <td><span class="pill label-{{.A.Label}}">{{labelText .A.Label}}</span></td>
+      <td><span class="pill label-{{.A.Label}}">{{labelText .A.Label}}</span>{{if .A.RequireConfirm}} <span class="pill confirm-pill" title="Visitors must tick a checkbox to confirm this announcement">Confirm</span>{{end}}</td>
       <td><span class="pill status-{{.Status}}">{{.Status}}</span></td>
       <td>{{with .A.StartsAt}}{{fmtDate .}}{{else}}<span class="muted">when published</span>{{end}}</td>
       <td>{{with .A.EndsAt}}{{fmtDate .}}{{else}}<span class="muted">no end</span>{{end}}</td>

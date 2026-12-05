@@ -51,6 +51,11 @@
     Published <span class="muted">(unchecked keeps it as a draft that nobody sees)</span>
   </label>
 
+  <label class="check">
+    <input type="checkbox" name="require_confirm" {{if .A.RequireConfirm}}checked{{end}}>
+    Require confirmation <span class="muted">(visitors must tick a checkbox on this announcement before they can continue)</span>
+  </label>
+
   {{if not .IsNew}}
   <label class="check">
     <input type="checkbox" name="reack" {{if .Reack}}checked{{end}}>

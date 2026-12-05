@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"testing"
 	"time"
@@ -175,4 +176,50 @@ func TestSettings(t *testing.T) {
 	if v, _ := s.Setting(ctx, "k", "def"); v != "two" {
 		t.Fatalf("value = %q", v)
 	}
+}
+
+func TestMigrateAddsRequireConfirm(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "old.db")
+
+	// A database as created by v1, before require_confirm existed.
+	old, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = old.Exec(`CREATE TABLE announcements (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL,
+		label TEXT NOT NULL DEFAULT 'info', published INTEGER NOT NULL DEFAULT 0,
+		starts_at INTEGER, ends_at INTEGER, revision INTEGER NOT NULL DEFAULT 1,
+		created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+		INSERT INTO announcements (title, body, published, created_at, updated_at) VALUES ('old', 'b', 1, 1, 1);`)
+	old.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	a, err := s.GetAnnouncement(ctx, 1)
+	if err != nil || a.Title != "old" || a.RequireConfirm {
+		t.Fatalf("migrated row = %+v, %v", a, err)
+	}
+	a.RequireConfirm = true
+	if err := s.UpdateAnnouncement(ctx, a, false, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if a, _ = s.GetAnnouncement(ctx, 1); !a.RequireConfirm {
+		t.Fatalf("require_confirm not saved")
+	}
+	s.Close()
+
+	// Opening again must not try to add the column twice.
+	s2, err := Open(path)
+	if err != nil {
+		t.Fatalf("second open: %v", err)
+	}
+	s2.Close()
 }

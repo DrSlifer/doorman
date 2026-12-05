@@ -30,8 +30,11 @@ type Announcement struct {
 	Body      string // Markdown
 	Label     string
 	Published bool
-	StartsAt  *time.Time
-	EndsAt    *time.Time
+	// RequireConfirm makes visitors tick a checkbox on this announcement
+	// before the gate lets them through.
+	RequireConfirm bool
+	StartsAt       *time.Time
+	EndsAt         *time.Time
 	// Revision increases when an edit requires visitors to acknowledge again.
 	// An acknowledgement counts only if its revision is >= this value.
 	Revision  int64
@@ -79,6 +82,7 @@ CREATE TABLE IF NOT EXISTS announcements (
 	starts_at  INTEGER,
 	ends_at    INTEGER,
 	revision   INTEGER NOT NULL DEFAULT 1,
+	require_confirm INTEGER NOT NULL DEFAULT 0,
 	created_at INTEGER NOT NULL,
 	updated_at INTEGER NOT NULL
 );
@@ -109,7 +113,26 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
+	if err := migrate(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate database: %w", err)
+	}
 	return &Store{db: db}, nil
+}
+
+// migrate upgrades databases created by older versions in place.
+func migrate(db *sql.DB) error {
+	var n int
+	err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('announcements') WHERE name = 'require_confirm'`).Scan(&n)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		if _, err := db.Exec(`ALTER TABLE announcements ADD COLUMN require_confirm INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Close closes the database.
@@ -130,7 +153,7 @@ func fromUnix(v sql.NullInt64) *time.Time {
 	return &t
 }
 
-const annColumns = `id, title, body, label, published, starts_at, ends_at, revision, created_at, updated_at`
+const annColumns = `id, title, body, label, published, require_confirm, starts_at, ends_at, revision, created_at, updated_at`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -138,7 +161,7 @@ func scanAnnouncement(row scanner) (*Announcement, error) {
 	var a Announcement
 	var starts, ends sql.NullInt64
 	var created, updated int64
-	if err := row.Scan(&a.ID, &a.Title, &a.Body, &a.Label, &a.Published, &starts, &ends, &a.Revision, &created, &updated); err != nil {
+	if err := row.Scan(&a.ID, &a.Title, &a.Body, &a.Label, &a.Published, &a.RequireConfirm, &starts, &ends, &a.Revision, &created, &updated); err != nil {
 		return nil, err
 	}
 	a.StartsAt = fromUnix(starts)
@@ -203,9 +226,9 @@ func (s *Store) GetAnnouncement(ctx context.Context, id int64) (*Announcement, e
 
 // CreateAnnouncement inserts a and sets its ID, Revision and timestamps.
 func (s *Store) CreateAnnouncement(ctx context.Context, a *Announcement, now time.Time) error {
-	res, err := s.db.ExecContext(ctx, `INSERT INTO announcements (title, body, label, published, starts_at, ends_at, revision, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-		a.Title, a.Body, a.Label, a.Published, toUnix(a.StartsAt), toUnix(a.EndsAt), now.Unix(), now.Unix())
+	res, err := s.db.ExecContext(ctx, `INSERT INTO announcements (title, body, label, published, require_confirm, starts_at, ends_at, revision, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+		a.Title, a.Body, a.Label, a.Published, a.RequireConfirm, toUnix(a.StartsAt), toUnix(a.EndsAt), now.Unix(), now.Unix())
 	if err != nil {
 		return err
 	}
@@ -224,9 +247,9 @@ func (s *Store) UpdateAnnouncement(ctx context.Context, a *Announcement, reack b
 		bump = 1
 	}
 	res, err := s.db.ExecContext(ctx, `UPDATE announcements
-		SET title = ?, body = ?, label = ?, published = ?, starts_at = ?, ends_at = ?, revision = revision + ?, updated_at = ?
+		SET title = ?, body = ?, label = ?, published = ?, require_confirm = ?, starts_at = ?, ends_at = ?, revision = revision + ?, updated_at = ?
 		WHERE id = ?`,
-		a.Title, a.Body, a.Label, a.Published, toUnix(a.StartsAt), toUnix(a.EndsAt), bump, now.Unix(), a.ID)
+		a.Title, a.Body, a.Label, a.Published, a.RequireConfirm, toUnix(a.StartsAt), toUnix(a.EndsAt), bump, now.Unix(), a.ID)
 	if err != nil {
 		return err
 	}

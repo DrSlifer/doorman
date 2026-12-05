@@ -104,6 +104,7 @@ func parseAnnouncementForm(r *http.Request, a *store.Announcement) error {
 	a.Body = strings.ReplaceAll(r.PostFormValue("body"), "\r\n", "\n")
 	a.Label = r.PostFormValue("label")
 	a.Published = r.PostFormValue("published") == "on"
+	a.RequireConfirm = r.PostFormValue("require_confirm") == "on"
 
 	var err error
 	if a.StartsAt, err = parseInputTime(r.PostFormValue("starts_at")); err != nil {
@@ -226,7 +227,7 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	s.renderGate(w, r, anns, "/", true)
+	s.renderGate(w, r, http.StatusOK, anns, "/", gateOptions{preview: true})
 }
 
 func (s *Server) handleSettingsForm(w http.ResponseWriter, r *http.Request) {
@@ -245,16 +246,20 @@ func (s *Server) handleSettingsForm(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	v := Settings{
-		Heading:     strings.TrimSpace(r.PostFormValue("heading")),
-		Subheading:  strings.TrimSpace(r.PostFormValue("subheading")),
-		ButtonLabel: strings.TrimSpace(r.PostFormValue("button_label")),
-		Theme:       r.PostFormValue("theme"),
+		Heading:      strings.TrimSpace(r.PostFormValue("heading")),
+		Subheading:   strings.TrimSpace(r.PostFormValue("subheading")),
+		ButtonLabel:  strings.TrimSpace(r.PostFormValue("button_label")),
+		ConfirmLabel: strings.TrimSpace(r.PostFormValue("confirm_label")),
+		Theme:        r.PostFormValue("theme"),
 	}
 	if v.Heading == "" {
 		v.Heading = defaultSettings.Heading
 	}
 	if v.ButtonLabel == "" {
 		v.ButtonLabel = defaultSettings.ButtonLabel
+	}
+	if v.ConfirmLabel == "" {
+		v.ConfirmLabel = defaultSettings.ConfirmLabel
 	}
 	if _, ok := themes[v.Theme]; !ok {
 		v.Theme = defaultSettings.Theme
