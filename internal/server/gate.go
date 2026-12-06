@@ -17,6 +17,7 @@ import (
 )
 
 const (
+	maxAckBytes   = 64 << 10
 	visitorCookie = "doorman_vid"
 	// Browsers cap cookie lifetime at 400 days.
 	visitorMaxAge = 400 * 24 * time.Hour
@@ -30,7 +31,7 @@ var visitorIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 func (s *Server) GateHandler() http.Handler {
 	proxy := s.newProxy()
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST "+PathPrefix+"/ack", s.handleAck)
+	mux.Handle("POST "+PathPrefix+"/ack", sameOrigin(http.HandlerFunc(s.handleAck)))
 	mux.HandleFunc("GET "+PathPrefix+"/healthz", s.handleHealthz)
 	mux.HandleFunc("GET "+PathPrefix+"/uploads/{name}", s.handleUpload)
 	mux.Handle("GET "+PathPrefix+"/static/", s.static)
@@ -172,6 +173,8 @@ func (s *Server) renderGate(w http.ResponseWriter, r *http.Request, status int, 
 // handleAck records the acknowledgement and sends the visitor on to the page
 // they originally asked for.
 func (s *Server) handleAck(w http.ResponseWriter, r *http.Request) {
+	// The real form is a few hundred bytes.
+	r.Body = http.MaxBytesReader(w, r.Body, maxAckBytes)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
@@ -246,13 +249,44 @@ func (s *Server) handleAck(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, safeNext(r.PostForm.Get("next")), http.StatusSeeOther)
 }
 
-// safeNext keeps the post-ack redirect on this site.
+// safeNext keeps the post-ack redirect on this site. Browsers delete tabs and
+// newlines from URLs, so "/<tab>/evil.example" would become "//evil.example";
+// any control character is rejected for that reason.
 func safeNext(next string) string {
 	if next == "" || next[0] != '/' || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") ||
-		strings.ContainsAny(next, "\r\n") || strings.HasPrefix(next, PathPrefix) {
+		strings.HasPrefix(next, PathPrefix) {
 		return "/"
 	}
+	for _, c := range next {
+		if c < 0x20 || c == 0x7f {
+			return "/"
+		}
+	}
 	return next
+}
+
+// stripDoormanCookies removes doorman's own cookies from the Cookie headers
+// sent upstream. Browsers share cookies between ports on the same host, so
+// without this the admin session could reach the upstream app.
+func stripDoormanCookies(h http.Header) {
+	values := h.Values("Cookie")
+	if len(values) == 0 {
+		return
+	}
+	h.Del("Cookie")
+	for _, v := range values {
+		var keep []string
+		for _, part := range strings.Split(v, ";") {
+			name, _, _ := strings.Cut(strings.TrimSpace(part), "=")
+			if name == visitorCookie || name == sessionCookie {
+				continue
+			}
+			keep = append(keep, strings.TrimSpace(part))
+		}
+		if len(keep) > 0 {
+			h.Add("Cookie", strings.Join(keep, "; "))
+		}
+	}
 }
 
 func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
@@ -268,6 +302,7 @@ func (s *Server) newProxy() *httputil.ReverseProxy {
 	return &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(up)
+			stripDoormanCookies(pr.Out.Header)
 			// Behave like a transparent hop: keep the Host the browser used and
 			// extend the X-Forwarded-* headers set by any proxy in front of us.
 			pr.Out.Host = pr.In.Host

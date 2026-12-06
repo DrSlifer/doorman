@@ -1,0 +1,28 @@
+# Weekly pull requests for pinned dependencies. CI runs the Go tests and the
+# end-to-end tests on each one before anything is published.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: npm
+    directory: /e2e
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker-compose
+    directory: /e2e
+    schedule:
+      interval: weekly

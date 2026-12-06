@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"doorman/internal/store"
@@ -44,6 +45,7 @@ type Server struct {
 	secret    []byte
 	templates map[string]*template.Template
 	static    http.Handler
+	loginMu   sync.Mutex // serialises password checks
 }
 
 // New builds a Server. The store must already be open.

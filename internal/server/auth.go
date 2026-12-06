@@ -72,26 +72,32 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 	})
 }
 
-// sameOrigin blocks cross-site form posts to the admin (CSRF). It rejects any
-// unsafe request whose Origin, Referer or Sec-Fetch-Site shows it came from
-// another origin, including the gate port on the same host.
+// sameOrigin blocks form posts made from other sites (CSRF): to the admin,
+// including from the gate port on the same host, and to the gate's OK button.
 func sameOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
-			http.Error(w, "cross-origin request blocked", http.StatusForbidden)
+		// Current browsers all send Sec-Fetch-Site. Prefer it: it doesn't depend
+		// on the Host header, which some reverse proxies rewrite.
+		if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
+			if site != "same-origin" && site != "none" {
+				http.Error(w, "cross-origin request blocked", http.StatusForbidden)
+				return
+			}
+			next.ServeHTTP(w, r)
 			return
 		}
+		// Older browsers: compare Origin (or Referer) with the host they used.
 		for _, h := range []string{"Origin", "Referer"} {
 			v := r.Header.Get(h)
 			if v == "" || v == "null" {
 				continue
 			}
 			u, err := url.Parse(v)
-			if err != nil || u.Host != r.Host {
+			if err != nil || !requestHost(r, u.Host) {
 				http.Error(w, "cross-origin request blocked", http.StatusForbidden)
 				return
 			}
@@ -99,6 +105,20 @@ func sameOrigin(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// requestHost reports whether host is the one the browser addressed: the
+// Host header, or X-Forwarded-Host when a proxy rewrote Host.
+func requestHost(r *http.Request, host string) bool {
+	if host == r.Host {
+		return true
+	}
+	for _, h := range strings.Split(r.Header.Get("X-Forwarded-Host"), ",") {
+		if strings.TrimSpace(h) == host {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) handleLoginForm(w http.ResponseWriter, r *http.Request) {
@@ -111,7 +131,11 @@ func (s *Server) handleLoginForm(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	pw := r.PostFormValue("password")
-	if bcrypt.CompareHashAndPassword(s.cfg.PasswordHash, []byte(pw)) != nil {
+	// One check at a time: a flood of guesses then uses one CPU core, not all.
+	s.loginMu.Lock()
+	err := bcrypt.CompareHashAndPassword(s.cfg.PasswordHash, []byte(pw))
+	s.loginMu.Unlock()
+	if err != nil {
 		s.log.Warn("failed admin login", "remote", r.RemoteAddr)
 		time.Sleep(time.Second) // slow down guessing
 		s.render(w, http.StatusUnauthorized, "login.html", map[string]any{"Error": "Wrong password."})

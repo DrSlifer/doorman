@@ -127,6 +127,9 @@ func TestSafeNext(t *testing.T) {
 		"/\\evil.example":      "/",
 		"/__doorman/ack":       "/",
 		"/ok\r\nSet-Cookie: x": "/",
+		"/\t/evil.example":     "/", // browsers drop the tab: "//evil.example"
+		"/\x7f":                "/",
+		"/search?q=a b":        "/search?q=a b",
 	}
 	for in, want := range cases {
 		if got := safeNext(in); got != want {

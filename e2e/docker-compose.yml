@@ -1,0 +1,32 @@
+# doorman in front of a fake app, for the end-to-end tests.
+name: doorman-e2e
+
+services:
+  doorman:
+    image: ${DOORMAN_IMAGE:-doorman:e2e}
+    environment:
+      PUID: "1234"
+      PGID: "1234"
+      TZ: America/New_York
+      UPSTREAM_URL: http://upstream:3000
+      ADMIN_PASSWORD: e2e-admin-password
+    ports:
+      - 127.0.0.1:18480:8080 # gate
+      - 127.0.0.1:18481:8081 # admin
+    volumes:
+      - config:/config
+    healthcheck:
+      # The image's own check, polled faster so tests don't wait 30 s.
+      interval: 1s
+      start_period: 0s
+    depends_on:
+      - upstream
+
+  upstream:
+    image: node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
+    command: ["node", "/app/server.js"]
+    volumes:
+      - ./upstream:/app:ro
+
+volumes:
+  config:

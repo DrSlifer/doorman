@@ -112,12 +112,70 @@ Behaviour to know about:
 
 Images: PNG, JPEG, GIF or WebP, up to 10 MB. Doorman checks the file content, not the extension, and rejects SVG. Images are deleted when no announcement uses them any more.
 
+### Blocking password guessing with fail2ban
+
+Doorman doesn't lock anyone out after wrong passwords. It waits a second before answering, checks one password at a time, and logs every failure:
+
+```
+level=WARN msg="failed admin login" remote=192.168.1.50:51234
+```
+
+To block an address after repeated failures, point [fail2ban](https://github.com/fail2ban/fail2ban) at that line. Seerr recommends the same approach.
+
+`/etc/fail2ban/filter.d/doorman.conf`:
+
+```ini
+[Definition]
+failregex = failed admin login.* remote=\[?<HOST>\]?:\d+
+ignoreregex =
+```
+
+`/etc/fail2ban/jail.d/doorman.local`:
+
+```ini
+[doorman]
+enabled   = true
+filter    = doorman
+logpath   = /var/lib/docker/containers/*/*-json.log
+banaction = iptables-allports
+chain     = DOCKER-USER
+maxretry  = 5
+findtime  = 10m
+bantime   = 1h
+```
+
+- **`chain = DOCKER-USER`:** traffic to Docker's published ports never reaches the usual `INPUT` chain, so a ban placed there has no effect.
+- **`logpath`:** this assumes Docker's default `json-file` log driver.
+- **Check the filter:** run `fail2ban-regex /var/lib/docker/containers/<id>/<id>-json.log /etc/fail2ban/filter.d/doorman.conf` after a failed login. Get `<id>` from `docker inspect -f '{{.Id}}' doorman-seerr`.
+- **Direct connections only:** the logged address is whatever connected to the admin port. If the admin port sits behind a reverse proxy, that's the proxy, and banning it locks you out too.
+
 ## Development
 
 ```sh
 go test ./...
+./scripts/vulncheck.sh      # known vulnerabilities, using the Go version the image is built with (needs Docker)
 UPSTREAM_URL=http://localhost:5055 CONFIG_DIR=./config ADMIN_PASSWORD=dev go run ./cmd/doorman
 docker build -t doorman:dev .
 ```
+
+### End-to-end tests
+
+`e2e/` holds browser tests ([Playwright](https://playwright.dev)) that run the real image in front of a small fake app. They cover:
+- **The gate:** gating and pass-through, websockets, cookie stripping, the redirect check.
+- **The admin UI:** creating with a pasted image, required confirmation, delete dialogs, themes.
+- **The container:** PUID/PGID, the healthcheck, and data surviving a recreate.
+
+They need Docker and Node:
+
+```sh
+cd e2e
+npm install
+npx playwright install chromium
+npm test
+```
+
+`npm test` builds `doorman:e2e` from this repo first. To test an image you already built, set `DOORMAN_IMAGE`. The stack runs on `127.0.0.1:18480` (gate) and `127.0.0.1:18481` (admin, password `e2e-admin-password`) and is removed afterwards. Set `KEEP_STACK=1` to leave it running.
+
+CI runs the Go tests and these tests on every push and pull request, including Dependabot's weekly update PRs, and only publishes the image when both pass.
 
 See [ROADMAP.md](ROADMAP.md) for planned features.

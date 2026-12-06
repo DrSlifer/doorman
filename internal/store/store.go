@@ -286,11 +286,13 @@ func (s *Store) Acknowledge(ctx context.Context, visitorID string, acks []Ack, n
 	}
 	defer tx.Rollback()
 	for _, k := range acks {
+		// Only live announcements can be acknowledged, so requests naming
+		// drafts or made-up IDs add no rows.
 		_, err := tx.ExecContext(ctx, `INSERT INTO acks (visitor_id, announcement_id, revision, acked_at)
-			SELECT ?, id, MIN(?, revision), ? FROM announcements WHERE id = ?
+			SELECT ?2, id, MIN(?3, revision), ?1 FROM announcements WHERE id = ?4 AND `+liveClause+`
 			ON CONFLICT (visitor_id, announcement_id) DO UPDATE
 			SET revision = MAX(acks.revision, excluded.revision), acked_at = excluded.acked_at`,
-			visitorID, k.Revision, now.Unix(), k.AnnouncementID)
+			now.Unix(), visitorID, k.Revision, k.AnnouncementID)
 		if err != nil {
 			return err
 		}

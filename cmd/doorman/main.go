@@ -142,12 +142,27 @@ func newLogger(level string) *slog.Logger {
 	return slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: l}))
 }
 
-// adminPasswordHash returns the bcrypt hash of ADMIN_PASSWORD. When it is
-// unset, doorman generates a password on first start, logs it once and keeps
-// its hash in the database.
+// adminPasswordHash returns the bcrypt hash of the admin password. Admin
+// sessions are signed with a key derived from this hash, so it must stay the
+// same across restarts and change only when the password does.
+//
+// With ADMIN_PASSWORD set, the stored hash is reused while it still matches.
+// When it is unset, doorman generates a password on first start, logs it once
+// and keeps its hash in the database.
 func adminPasswordHash(ctx context.Context, st *store.Store, log *slog.Logger) ([]byte, error) {
 	if pw := os.Getenv("ADMIN_PASSWORD"); pw != "" {
-		return bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
+		saved, err := st.Setting(ctx, "env_password_hash", "")
+		if err != nil {
+			return nil, err
+		}
+		if saved != "" && bcrypt.CompareHashAndPassword([]byte(saved), []byte(pw)) == nil {
+			return []byte(saved), nil
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
+		if err != nil {
+			return nil, err
+		}
+		return hash, st.SetSetting(ctx, "env_password_hash", string(hash))
 	}
 	saved, err := st.Setting(ctx, "generated_password_hash", "")
 	if err != nil {
