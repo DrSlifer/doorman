@@ -37,13 +37,13 @@
 </div>
 {{else}}
 <div class="empty-state">
-  <p>No announcements yet. Until you publish one, doorman passes every visitor straight through to the app.</p>
+  <p>No announcements yet. Until you publish one, doorman passes every visitor straight through to your app.</p>
 </div>
 {{end}}
 
 <section class="danger-zone">
   <h2>Reset acknowledgements</h2>
-  <p class="muted">Forget every acknowledgement, so every browser sees all live announcements again on its next visit. Useful while testing.</p>
+  <p class="muted">Forget every acknowledgement, so every browser sees all live announcements again on its next visit.</p>
   <form method="post" action="/acks/reset" data-confirm="Reset every acknowledgement? All visitors will see the live announcements again.">
     <button class="btn danger" type="submit">Reset all acknowledgements</button>
   </form>
