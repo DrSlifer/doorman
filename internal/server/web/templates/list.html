@@ -11,9 +11,10 @@
 {{end}}
 
 {{if .Rows}}
+<div class="table-wrap">
 <table class="list">
   <thead>
-    <tr><th>Title</th><th>Label</th><th>Status</th><th>Shows from</th><th>Until</th><th class="num">Acknowledged</th></tr>
+    <tr><th>Title</th><th>Label</th><th>Status</th><th>Shows from</th><th>Until</th><th class="num">Acknowledged</th><th class="actions"><span class="visually-hidden">Delete</span></th></tr>
   </thead>
   <tbody>
   {{range .Rows}}
@@ -24,10 +25,16 @@
       <td>{{with .A.StartsAt}}{{fmtDate .}}{{else}}<span class="muted">when published</span>{{end}}</td>
       <td>{{with .A.EndsAt}}{{fmtDate .}}{{else}}<span class="muted">no end</span>{{end}}</td>
       <td class="num" title="Browsers that acknowledged the current version">{{.Acks}}</td>
+      <td class="actions">
+        <form method="post" action="/announcements/{{.A.ID}}/delete" data-confirm="Delete &#34;{{.A.Title}}&#34;? This can't be undone.">
+          <button class="row-delete" type="submit" title="Delete" aria-label="Delete {{.A.Title}}">&times;</button>
+        </form>
+      </td>
     </tr>
   {{end}}
   </tbody>
 </table>
+</div>
 {{else}}
 <div class="empty-state">
   <p>No announcements yet. Until you publish one, doorman passes every visitor straight through to the app.</p>

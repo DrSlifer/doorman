@@ -103,7 +103,7 @@ Behaviour to know about:
 
 ## Admin
 
-- **Announcements:** create, edit, delete; see status (draft / scheduled / live / expired) and acknowledgement counts.
+- **Announcements:** create, edit, delete (the × at the end of each row, after a confirmation); see status (draft / scheduled / live / expired) and acknowledgement counts.
 - **Require confirmation:** a checkbox on each announcement. The gate shows a checkbox on that card, and the button stays disabled until every such box is ticked. The server enforces this too. Turning it on for an announcement people already acknowledged doesn't show it to them again unless you also tick "Require re-acknowledgement".
 - **Require re-acknowledgement:** a checkbox when editing. Leave it off for small fixes. Turn it on when the change matters, and everyone sees the announcement again.
 - **Preview gate:** shows what a first-time visitor sees right now.
