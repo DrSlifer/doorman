@@ -77,12 +77,15 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 }
 
 type editPage struct {
-	Nav    string
-	A      *store.Announcement
-	IsNew  bool
-	Error  string
-	Reack  bool
-	Labels []string
+	Nav   string
+	A     *store.Announcement
+	IsNew bool
+	Error string
+	// SavedTitle is the title as stored, for the delete confirmation. After a
+	// failed save, A holds the unsaved form values instead.
+	SavedTitle string
+	Reack      bool
+	Labels     []string
 }
 
 func (s *Server) renderEdit(w http.ResponseWriter, status int, p editPage) {
@@ -174,7 +177,7 @@ func (s *Server) loadForEdit(w http.ResponseWriter, r *http.Request) *store.Anno
 
 func (s *Server) handleEdit(w http.ResponseWriter, r *http.Request) {
 	if a := s.loadForEdit(w, r); a != nil {
-		s.renderEdit(w, http.StatusOK, editPage{A: a})
+		s.renderEdit(w, http.StatusOK, editPage{A: a, SavedTitle: a.Title})
 	}
 }
 
@@ -183,10 +186,10 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	if a == nil {
 		return
 	}
-	oldBody := a.Body
+	oldBody, savedTitle := a.Body, a.Title
 	reack := r.PostFormValue("reack") == "on"
 	if err := parseAnnouncementForm(r, a); err != nil {
-		s.renderEdit(w, http.StatusUnprocessableEntity, editPage{A: a, Error: err.Error(), Reack: reack})
+		s.renderEdit(w, http.StatusUnprocessableEntity, editPage{A: a, Error: err.Error(), Reack: reack, SavedTitle: savedTitle})
 		return
 	}
 	if err := s.store.UpdateAnnouncement(r.Context(), a, reack, s.now()); err != nil {

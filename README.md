@@ -13,7 +13,7 @@ browser ──▶ Traefik ──▶ doorman :8080 ──▶ Seerr
 - Optional start and end dates, and drafts.
 - Editing an announcement can require everyone to acknowledge it again, or not (for typo fixes).
 - Optional per-announcement confirmation: visitors must tick "I've read this" on that announcement before they can continue.
-- Three themes: Midnight, Slate, Paper.
+- Three themes: Midnight, Slate, Paper. The admin UI uses the same theme as the gate.
 - The admin UI runs on a separate port that you keep off the internet.
 
 ## Quick start
@@ -108,7 +108,7 @@ Behaviour to know about:
 - **Require re-acknowledgement:** a checkbox when editing. Leave it off for small fixes. Turn it on when the change matters, and everyone sees the announcement again.
 - **Preview gate:** shows what a first-time visitor sees right now.
 - **Reset all acknowledgements:** everyone sees every live announcement again. Useful while testing.
-- **Settings:** heading, subheading, button label, confirmation checkbox label and theme.
+- **Settings:** heading, subheading, button label, confirmation checkbox label and theme. The theme applies to the gate and to the admin UI.
 
 Images: PNG, JPEG, GIF or WebP, up to 10 MB. Doorman checks the file content, not the extension, and rejects SVG. Images are deleted when no announcement uses them any more.
 

@@ -58,20 +58,33 @@ func New(ctx context.Context, cfg Config, st *store.Store) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	tmpls, err := parseTemplates()
+	staticFS, _ := fs.Sub(webFS, "web/static")
+	s := &Server{
+		cfg:    cfg,
+		store:  st,
+		log:    cfg.Logger,
+		now:    time.Now,
+		secret: secret,
+		static: http.StripPrefix(PathPrefix+"/static/", http.FileServerFS(staticFS)),
+	}
+	s.templates, err = parseTemplates(template.FuncMap{
+		"themeCSS": func() template.CSS { return s.currentTheme().CSS() },
+	})
 	if err != nil {
 		return nil, err
 	}
-	staticFS, _ := fs.Sub(webFS, "web/static")
-	return &Server{
-		cfg:       cfg,
-		store:     st,
-		log:       cfg.Logger,
-		now:       time.Now,
-		secret:    secret,
-		templates: tmpls,
-		static:    http.StripPrefix(PathPrefix+"/static/", http.FileServerFS(staticFS)),
-	}, nil
+	return s, nil
+}
+
+// currentTheme is the theme picked in Settings, or the default if the
+// database can't be read, so pages always render with a full palette.
+func (s *Server) currentTheme() Theme {
+	id, err := s.store.Setting(context.Background(), "theme", defaultSettings.Theme)
+	t, ok := themes[id]
+	if err != nil || !ok {
+		return themes[defaultSettings.Theme]
+	}
+	return t
 }
 
 // sessionSecret loads the HMAC key for admin sessions, creating it on first run.
@@ -110,24 +123,38 @@ var templateFuncs = template.FuncMap{
 		}
 		return t.Local().Format(inputTimeLayout)
 	},
-	"labelText": labelText,
+	"labelText":     labelText,
+	"deleteConfirm": deleteConfirm,
+}
+
+// deleteConfirm is the confirmation shown before deleting an announcement,
+// shared by the dashboard's x button and the edit page so they always match.
+func deleteConfirm(title string) string {
+	return `Delete "` + title + `"? This can't be undone.`
 }
 
 // adminPages are rendered inside layout.html; the others stand alone.
 var adminPages = []string{"list.html", "edit.html", "settings.html"}
 var standalonePages = []string{"gate.html", "login.html", "error.html"}
 
-func parseTemplates() (map[string]*template.Template, error) {
+func parseTemplates(extra template.FuncMap) (map[string]*template.Template, error) {
+	funcs := template.FuncMap{}
+	for k, v := range templateFuncs {
+		funcs[k] = v
+	}
+	for k, v := range extra {
+		funcs[k] = v
+	}
 	out := map[string]*template.Template{}
 	for _, p := range adminPages {
-		t, err := template.New(p).Funcs(templateFuncs).ParseFS(webFS, "web/templates/layout.html", "web/templates/"+p)
+		t, err := template.New(p).Funcs(funcs).ParseFS(webFS, "web/templates/layout.html", "web/templates/"+p)
 		if err != nil {
 			return nil, err
 		}
 		out[p] = t
 	}
 	for _, p := range standalonePages {
-		t, err := template.New(p).Funcs(templateFuncs).ParseFS(webFS, "web/templates/"+p)
+		t, err := template.New(p).Funcs(funcs).ParseFS(webFS, "web/templates/"+p)
 		if err != nil {
 			return nil, err
 		}

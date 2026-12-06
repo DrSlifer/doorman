@@ -69,7 +69,7 @@
 </form>
 
 {{if not .IsNew}}
-<form method="post" action="/announcements/{{.A.ID}}/delete" class="delete-form" data-confirm="Delete this announcement? Images used only by it are deleted too.">
+<form method="post" action="/announcements/{{.A.ID}}/delete" class="delete-form" data-confirm="{{deleteConfirm .SavedTitle}}">
   <button class="btn danger" type="submit">Delete announcement</button>
 </form>
 {{end}}

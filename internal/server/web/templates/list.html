@@ -26,7 +26,7 @@
       <td>{{with .A.EndsAt}}{{fmtDate .}}{{else}}<span class="muted">no end</span>{{end}}</td>
       <td class="num" title="Browsers that acknowledged the current version">{{.Acks}}</td>
       <td class="actions">
-        <form method="post" action="/announcements/{{.A.ID}}/delete" data-confirm="Delete &#34;{{.A.Title}}&#34;? This can't be undone.">
+        <form method="post" action="/announcements/{{.A.ID}}/delete" data-confirm="{{deleteConfirm .A.Title}}">
           <button class="row-delete" type="submit" title="Delete" aria-label="Delete {{.A.Title}}">&times;</button>
         </form>
       </td>

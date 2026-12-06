@@ -6,11 +6,12 @@ import (
 	"strings"
 )
 
-// Theme is a fixed colour palette for the gate page.
+// Theme is a fixed colour palette, used by the gate page and the admin UI.
 type Theme struct {
-	ID   string
-	Name string
-	Vars map[string]string
+	ID     string
+	Name   string
+	Scheme string // "dark" or "light": colours form controls and scrollbars to match
+	Vars   map[string]string
 }
 
 // CSS returns the theme as a :root block of custom properties.
@@ -21,7 +22,7 @@ func (t Theme) CSS() template.CSS {
 	}
 	sort.Strings(keys)
 	var b strings.Builder
-	b.WriteString(":root{")
+	b.WriteString(":root{color-scheme:" + t.Scheme + ";")
 	for _, k := range keys {
 		b.WriteString("--" + k + ":" + t.Vars[k] + ";")
 	}
@@ -31,8 +32,9 @@ func (t Theme) CSS() template.CSS {
 
 var themes = map[string]Theme{
 	"midnight": {
-		ID:   "midnight",
-		Name: "Midnight",
+		ID:     "midnight",
+		Name:   "Midnight",
+		Scheme: "dark",
 		Vars: map[string]string{
 			"bg":               "#0b0f1a",
 			"surface":          "#141a2a",
@@ -51,11 +53,18 @@ var themes = map[string]Theme{
 			"urgent-border":    "#b91c1c",
 			"urgent-text":      "#fca5a5",
 			"link":             "#a5b4fc",
+			// admin UI only
+			"surface-2":    "#1c2338",
+			"accent-hover": "#7c7ff5",
+			"ok-bg":        "#13291c",
+			"ok-border":    "#15803d",
+			"ok-text":      "#86efac",
 		},
 	},
 	"slate": {
-		ID:   "slate",
-		Name: "Slate",
+		ID:     "slate",
+		Name:   "Slate",
+		Scheme: "dark",
 		Vars: map[string]string{
 			"bg":               "#1c2026",
 			"surface":          "#262b33",
@@ -74,11 +83,18 @@ var themes = map[string]Theme{
 			"urgent-border":    "#c53030",
 			"urgent-text":      "#feb2b2",
 			"link":             "#93c5fd",
+			// admin UI only
+			"surface-2":    "#2f3540",
+			"accent-hover": "#60a5fa",
+			"ok-bg":        "#1d2f24",
+			"ok-border":    "#2f855a",
+			"ok-text":      "#9ae6b4",
 		},
 	},
 	"paper": {
-		ID:   "paper",
-		Name: "Paper",
+		ID:     "paper",
+		Name:   "Paper",
+		Scheme: "light",
 		Vars: map[string]string{
 			"bg":               "#f4efe6",
 			"surface":          "#fffdf8",
@@ -97,6 +113,12 @@ var themes = map[string]Theme{
 			"urgent-border":    "#d9534f",
 			"urgent-text":      "#a12a22",
 			"link":             "#9a4708",
+			// admin UI only
+			"surface-2":    "#f3ecdf",
+			"accent-hover": "#92400e",
+			"ok-bg":        "#e7f4e4",
+			"ok-border":    "#4f9d5d",
+			"ok-text":      "#276333",
 		},
 	},
 }
