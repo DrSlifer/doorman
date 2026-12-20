@@ -3,7 +3,7 @@ module doorman
 go 1.26.0
 
 require (
-	github.com/yuin/goldmark v1.8.7
+	github.com/yuin/goldmark v1.8.8
 	golang.org/x/crypto v0.59.0
 	modernc.org/sqlite v1.64.0
 )
